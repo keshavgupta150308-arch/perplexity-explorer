@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LLM Playground</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚡</text></svg>">
+</head>
+<body>
+
+  <!-- ===================== TOP NAVIGATION BAR ===================== -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-icon">⚡</div>
+      <h1>LLM Playground</h1>
+    </div>
+
+    <div class="model-picker-wrap">
+      <label for="model" class="sr-only">Model Selection</label>
+      <select id="model" aria-label="Model Selection"></select>
+      <span id="modelsStatus" class="models-status">Loading models…</span>
+    </div>
+
+    <div class="preset-wrap">
+      <label for="presetSelect" class="sr-only">Presets</label>
+      <select id="presetSelect" aria-label="Prompt Presets">
+        <option value="" disabled selected>Presets / Examples</option>
+        <option value="sentiment">Few-Shot Sentiment</option>
+        <option value="math-cot">Chain-of-Thought Math</option>
+        <option value="json-extract">JSON Extraction</option>
+        <option value="translation">Few-Shot Translation</option>
+        <option value="role-coder">Role Prompt (Code Reviewer)</option>
+        <option value="negative-constraint">Negative Constraint</option>
+      </select>
+    </div>
+
+    <div class="topbar-actions">
+      <button id="viewCodeBtn" class="btn" title="Inspect current request as curl or Python code">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+        <span>View code</span>
+      </button>
+
+      <button id="exportBtn" class="btn" title="Export conversation as Markdown">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        <span>Export</span>
+      </button>
+
+      <div class="live-badge" id="liveBadge" title="Live connection to Groq Cloud API">
+        <span class="pulsing-dot"></span>
+        <span id="liveBadgeText">LIVE — real API calls</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================== THREE-COLUMN WORKSPACE ===================== -->
+  <main class="layout">
+
+    <!-- ===================== LEFT COLUMN: HYPERPARAMETERS ===================== -->
+    <aside class="col col-params" aria-label="Parameters">
+      <div class="col-header">
+        <h2>Parameters</h2>
+        <span class="badge-subtle">Engine Config</span>
+      </div>
+
+      <!-- API Key Field -->
+      <div class="param-group">
+        <div class="field-label-row">
+          <label class="field" for="apiKey">Groq API key</label>
+          <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" class="link-small">Get free key ↗</a>
+        </div>
+        <div class="input-password-wrap">
+          <input id="apiKey" type="password" placeholder="gsk_..." autocomplete="off" spellcheck="false">
+          <button id="toggleKeyVisibility" type="button" class="btn-icon" title="Toggle visibility">👁</button>
+        </div>
+        <div class="row key-actions">
+          <label class="checkbox-label">
+            <input id="rememberKey" type="checkbox"> Remember in this tab
+          </label>
+          <button id="clearKey" class="btn small">Clear key</button>
+        </div>
+        <div class="demo-mode-row">
+          <label class="checkbox-label">
+            <input id="demoMode" type="checkbox"> Use Simulated Demo Mode
+          </label>
+        </div>
+        <p class="note">Your key stays strictly in this browser session and is sent nowhere except directly to Groq's API endpoint.</p>
+      </div>
+
+      <hr class="divider">
+
+      <!-- System Prompt (Collapsible) -->
+      <details class="system-prompt-details">
+        <summary class="field-summary">System Instructions (Optional)</summary>
+        <div class="system-prompt-body">
+          <textarea id="systemPrompt" rows="3" placeholder="e.g. You are an expert AI researcher. Answer concisely." spellcheck="false"></textarea>
+          <p class="note">Sets the baseline behavior and personality of the model.</p>
+        </div>
+      </details>
+
+      <!-- Temperature Slider -->
+      <div class="param-group">
+        <div class="field-label-row">
+          <label class="field" for="tempRange">Temperature</label>
+          <span class="param-meta" title="Randomness of sampling">Deterministic ↔ Creative</span>
+        </div>
+        <div class="slider-row">
+          <input id="tempRange" type="range" min="0" max="2" step="0.05" value="0.7">
+          <input id="tempBox" type="number" min="0" max="2" step="0.05" value="0.7">
+        </div>
+      </div>
+
+      <!-- Max Tokens Slider -->
+      <div class="param-group">
+        <div class="field-label-row">
+          <label class="field" for="maxRange">Max tokens</label>
+          <span class="param-meta">Generation budget</span>
+        </div>
+        <div class="slider-row">
+          <input id="maxRange" type="range" min="50" max="2048" step="50" value="300">
+          <input id="maxBox" type="number" min="50" max="2048" step="50" value="300">
+        </div>
+        <p class="note">Free-tier accounts are capped on tokens per minute, so keep this small while exploring. On reasoning models this budget INCLUDES the thinking tokens — set it too low and you get thinking but no answer.</p>
+      </div>
+
+      <!-- Stop Sequences -->
+      <div class="param-group">
+        <label class="field" for="stopSeq">Stop sequences</label>
+        <input id="stopSeq" type="text" placeholder="e.g. Input:, ###">
+        <p class="note">Comma separated, at most 4. Halts generation immediately when encountered.</p>
+      </div>
+
+      <hr class="divider">
+
+      <!-- Web Search Switch -->
+      <div class="param-group">
+        <label class="toggle">
+          <input id="webSearch" type="checkbox" class="switch">
+          <span>Web search</span>
+        </label>
+        <div id="webSearchReason" class="reason"></div>
+        <p class="note">Costs extra input tokens and latency before the model emits the first token.</p>
+      </div>
+
+      <!-- Reasoning Switch -->
+      <div class="param-group">
+        <label class="toggle">
+          <input id="reasoning" type="checkbox" class="switch">
+          <span>Reasoning (CoT)</span>
+        </label>
+        <div id="reasoningReason" class="reason"></div>
+        <p class="note">Reasoning models spend tokens thinking before answering. You pay for tokens you never see, counting against TPM quotas.</p>
+      </div>
+
+      <button id="resetBtn" class="btn wide reset-btn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><polyline points="23 20 23 14 17 14"></polyline><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"></path></svg>
+        <span>Reset conversation</span>
+      </button>
+    </aside>
+
+    <!-- ===================== CENTER COLUMN: CHAT TRANSCRIPT & COMPOSER ===================== -->
+    <section class="col col-chat" aria-label="Conversation and Prompting">
+      <div id="transcript" class="transcript" role="log" aria-live="polite">
+        <!-- Message bubbles dynamically inserted here -->
+      </div>
+
+      <div class="composer">
+        <div class="composer-header">
+          <span class="composer-title">User Prompt</span>
+          <span id="promptCharCount" class="char-count">0 chars</span>
+        </div>
+        <textarea id="prompt" spellcheck="false" aria-label="Prompt Input" placeholder="Type your prompt or test few-shot examples..."></textarea>
+        <div class="composer-row">
+          <span class="hint">
+            <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>Enter</kbd> to submit · <kbd>Esc</kbd> to stop
+          </span>
+          <div class="composer-actions">
+            <button id="clearPromptBtn" class="btn small" type="button" title="Clear prompt box">Clear</button>
+            <button id="sendBtn" class="btn primary">Submit</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== RIGHT COLUMN: INSIGHT PANELS ===================== -->
+    <aside class="col col-insights" aria-label="Live Insights">
+      
+      <!-- Panel 1: Prompt Analysis -->
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Prompt Analysis</h2>
+          <span class="panel-tag">Rule Engine</span>
+        </div>
+        <p id="analysisSource" class="note" style="margin: 0 0 8px;"></p>
+        <div class="verdict-row">
+          <span id="verdict" class="verdict">ZERO-SHOT</span>
+        </div>
+        <div id="chips" class="chips"></div>
+        <p class="note">Example count = the largest count from any single rule (rules overlap, so they are never added up).</p>
+        <ul id="whyList" class="why"></ul>
+      </div>
+
+      <!-- Panel 2: Speed / Latency -->
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Speed (Last Reply)</h2>
+          <span class="panel-tag">Realtime</span>
+        </div>
+        <div class="speed-grid">
+          <div class="speed-card">
+            <div id="speedTtft" class="big">–</div>
+            <div class="label">ms to first answer token</div>
+          </div>
+          <div class="speed-card">
+            <div id="speedTotal" class="big">–</div>
+            <div class="label">seconds total</div>
+          </div>
+          <div class="speed-card">
+            <div id="speedTps" class="big">–</div>
+            <div class="label">tokens / second</div>
+          </div>
+        </div>
+        <p class="note">Web search and thinking both delay the first token — that is what they cost you in time.</p>
+      </div>
+
+      <!-- Panel 3: Token Usage & Quotas -->
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Token Usage</h2>
+          <span class="panel-tag">Account Quota</span>
+        </div>
+        <table class="usage">
+          <tbody>
+            <tr>
+              <td>Input tokens</td>
+              <td id="useInput" class="num">–</td>
+            </tr>
+            <tr>
+              <td>Reasoning tokens</td>
+              <td id="useReasoning" class="num">–</td>
+            </tr>
+            <tr>
+              <td>Output tokens</td>
+              <td id="useOutput" class="num">–</td>
+            </tr>
+            <tr class="total-row">
+              <td><strong>Total</strong></td>
+              <td id="useTotal" class="num"><strong>–</strong></td>
+            </tr>
+            <tr>
+              <td>
+                Tokens left this minute
+                <span id="useReset" class="small-grey"></span>
+              </td>
+              <td id="useLeft" class="num">–</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="note">Input grows every turn because the entire conversation history is re-sent on each request — the stateless API remembers nothing.</p>
+        <p class="note">Every API call in production runs against a quota like this one. Watching it drain is the lesson.</p>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- ===================== VIEW CODE MODAL ===================== -->
+  <div id="codeModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="codeModalTitle">
+    <div class="modal-box">
+      <div class="code-head">
+        <h3 id="codeModalTitle">This request as code</h3>
+        <button id="closeCode" class="btn small">Close ✕</button>
+      </div>
+      <p class="note">Built from current model parameters, system instructions, conversation history, and prompt text. Your API key is never printed in plaintext — use an environment variable before running in production.</p>
+      
+      <!-- Tabs -->
+      <div class="modal-tabs">
+        <button class="tab-btn active" data-tab="curl">cURL</button>
+        <button class="tab-btn" data-tab="python">Python (OpenAI SDK)</button>
+        <button class="tab-btn" data-tab="javascript">JavaScript (Fetch)</button>
+      </div>
+
+      <div class="tab-content" id="tabCurl">
+        <div class="code-head-sub">
+          <span>Terminal command</span>
+          <button class="btn small" data-copy-target="curlCode">Copy cURL</button>
+        </div>
+        <pre><code id="curlCode"></code></pre>
+      </div>
+
+      <div class="tab-content" id="tabPython" hidden>
+        <div class="code-head-sub">
+          <span>OpenAI Python Client pointed at Groq API</span>
+          <button class="btn small" data-copy-target="pythonCode">Copy Python</button>
+        </div>
+        <pre><code id="pythonCode"></code></pre>
+      </div>
+
+      <div class="tab-content" id="tabJavascript" hidden>
+        <div class="code-head-sub">
+          <span>Standard JavaScript Browser/Node Streaming Request</span>
+          <button class="btn small" data-copy-target="jsCode">Copy JavaScript</button>
+        </div>
+        <pre><code id="jsCode"></code></pre>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
